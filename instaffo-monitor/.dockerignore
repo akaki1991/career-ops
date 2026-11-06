@@ -1,0 +1,13 @@
+**/bin
+**/obj
+**/TestResults
+.git
+.env*
+secrets
+state
+data
+**/*.db*
+**/*.sqlite*
+**/*storage-state*.json
+auth.json
+compose.override.yaml

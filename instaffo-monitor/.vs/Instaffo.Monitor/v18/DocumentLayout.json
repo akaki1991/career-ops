@@ -1,0 +1,71 @@
+{
+  "Version": 1,
+  "WorkspaceRootPath": "D:\\Job Finder\\career-ops\\instaffo-monitor\\",
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{A335D2AB-8EDB-4C70-A09E-60249CF5F188}|src\\Instaffo.Monitor\\Instaffo.Monitor.csproj|d:\\job finder\\career-ops\\instaffo-monitor\\src\\instaffo.monitor\\poolparser.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{A335D2AB-8EDB-4C70-A09E-60249CF5F188}|src\\Instaffo.Monitor\\Instaffo.Monitor.csproj|solutionrelative:src\\instaffo.monitor\\poolparser.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A335D2AB-8EDB-4C70-A09E-60249CF5F188}|src\\Instaffo.Monitor\\Instaffo.Monitor.csproj|d:\\job finder\\career-ops\\instaffo-monitor\\src\\instaffo.monitor\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{A335D2AB-8EDB-4C70-A09E-60249CF5F188}|src\\Instaffo.Monitor\\Instaffo.Monitor.csproj|solutionrelative:src\\instaffo.monitor\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A335D2AB-8EDB-4C70-A09E-60249CF5F188}|src\\Instaffo.Monitor\\Instaffo.Monitor.csproj|d:\\job finder\\career-ops\\instaffo-monitor\\src\\instaffo.monitor\\workers.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{A335D2AB-8EDB-4C70-A09E-60249CF5F188}|src\\Instaffo.Monitor\\Instaffo.Monitor.csproj|solutionrelative:src\\instaffo.monitor\\workers.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    }
+  ],
+  "DocumentGroupContainers": [
+    {
+      "Orientation": 0,
+      "VerticalTabListWidth": 256,
+      "DocumentGroups": [
+        {
+          "DockedWidth": 200,
+          "SelectedChildIndex": 0,
+          "Children": [
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "PoolParser.cs",
+              "DocumentMoniker": "D:\\Job Finder\\career-ops\\instaffo-monitor\\src\\Instaffo.Monitor\\PoolParser.cs",
+              "RelativeDocumentMoniker": "src\\Instaffo.Monitor\\PoolParser.cs",
+              "ToolTip": "D:\\Job Finder\\career-ops\\instaffo-monitor\\src\\Instaffo.Monitor\\PoolParser.cs",
+              "RelativeToolTip": "src\\Instaffo.Monitor\\PoolParser.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAF4AAABjAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-05T17:00:45.798Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 1,
+              "Title": "Program.cs",
+              "DocumentMoniker": "D:\\Job Finder\\career-ops\\instaffo-monitor\\src\\Instaffo.Monitor\\Program.cs",
+              "RelativeDocumentMoniker": "src\\Instaffo.Monitor\\Program.cs",
+              "ToolTip": "D:\\Job Finder\\career-ops\\instaffo-monitor\\src\\Instaffo.Monitor\\Program.cs",
+              "RelativeToolTip": "src\\Instaffo.Monitor\\Program.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-05T17:00:44.757Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 2,
+              "Title": "Workers.cs",
+              "DocumentMoniker": "D:\\Job Finder\\career-ops\\instaffo-monitor\\src\\Instaffo.Monitor\\Workers.cs",
+              "RelativeDocumentMoniker": "src\\Instaffo.Monitor\\Workers.cs",
+              "ToolTip": "D:\\Job Finder\\career-ops\\instaffo-monitor\\src\\Instaffo.Monitor\\Workers.cs",
+              "RelativeToolTip": "src\\Instaffo.Monitor\\Workers.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-05T17:00:29.952Z",
+              "EditorCaption": ""
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

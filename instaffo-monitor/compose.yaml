@@ -1,0 +1,29 @@
+services:
+  monitor:
+    build: .
+    image: instaffo-monitor:local
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 45s
+    shm_size: 1gb
+    environment:
+      Monitor__WebhookUrl: ${DISCORD_WEBHOOK_URL:-}
+      Monitor__Username: ${INSTAFFO_USERNAME:-}
+      Monitor__Password: ${INSTAFFO_PASSWORD:-}
+      Monitor__StorageStatePath: ${INSTAFFO_STORAGE_STATE_PATH:-}
+      Monitor__PollSeconds: ${POLL_SECONDS:-20}
+      Monitor__DatabasePath: ${DATABASE_PATH:-/data/jobs.db}
+      Monitor__CheckTimeoutSeconds: ${CHECK_TIMEOUT_SECONDS:-180}
+      Monitor__MaxPages: ${MAX_PAGES:-100}
+      Monitor__DryRun: ${DRY_RUN:-false}
+    volumes:
+      - monitor-data:/data
+      - ./state:/state:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  monitor-data:
