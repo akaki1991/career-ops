@@ -7,7 +7,7 @@ namespace Instaffo.Monitor.Tests;
 
 public sealed class PoolParserTests
 {
-    private const string Fixture = """
+    internal const string Fixture = """
         {
           "jobs": [{
             "uuid":"00000000-0000-0000-0000-0123456789ab",
@@ -40,6 +40,60 @@ public sealed class PoolParserTests
         Assert.Equal("German C1 (required)", job.Languages);
         Assert.Equal("Production .NET experience", job.Requirements);
         Assert.True(job.SalaryPrivate);
+    }
+
+    [Fact]
+    public void Pool_metadata_drives_ranking_and_ranking_changes_invalidate_page_verification()
+    {
+        var root = JsonNode.Parse(Fixture)!;
+        var source = root["jobs"]![0]!;
+        source["remote"] = true;
+        source["remoteType"] = "eu_only";
+        source["languages"] = JsonNode.Parse("[{\"title\":\"Englisch\",\"rating\":\"C1\",\"mustHave\":true}]");
+        var first = PoolParser.Parse(root.ToJsonString());
+        Assert.Equal((0, 1, 0, 0, 2), ClaimPolicy.Priority(Assert.Single(first.Jobs)));
+
+        source["categories"] = new JsonArray("sales");
+        var verification = PoolParser.Parse(root.ToJsonString());
+        Assert.Equal((0, 0, 0, 0, 0), ClaimPolicy.Priority(Assert.Single(verification.Jobs)));
+        Assert.Equal(first.Jobs[0].Fingerprint(), verification.Jobs[0].Fingerprint());
+        Assert.False(PoolParser.Combine([first], verification).Complete);
+    }
+
+    [Fact]
+    public void Remote_scan_checks_all_pages_and_rejects_nonremote_rows()
+    {
+        var remote = ClaimFixtures.Job(1);
+        var first = new PoolPage([remote], new(1, 1, 2, 2));
+        var second = new PoolPage([ClaimFixtures.Job(2, modes: WorkModes.Remote | WorkModes.Hybrid)], new(2, 1, 2, 2));
+        var filtered = PoolParser.Combine([first, second], first, remoteOnly: true);
+        Assert.True(filtered.Complete);
+        Assert.True(filtered.RemoteOnly);
+        Assert.Equal(2, filtered.Jobs.Count);
+        Assert.False(PoolParser.Combine([first], first, remoteOnly: true).Complete);
+        Assert.Equal("missing_verification_page", PoolParser.Combine([first, second], null, remoteOnly: true).IncompleteReason);
+        var unexpected = second with { Jobs = [ClaimFixtures.Job(2, modes: WorkModes.Hybrid)] };
+        Assert.Equal("remote_filter_returned_nonremote_job",
+            PoolParser.Combine([first, unexpected], first, remoteOnly: true).IncompleteReason);
+    }
+
+    [Fact]
+    public void Only_a_valid_single_page_remote_scan_can_omit_the_verification_request()
+    {
+        var job = ClaimFixtures.Job(1);
+        var single = new PoolPage([job], new(1, 25, 1, 1));
+        var remote = PoolParser.Combine([single], null, remoteOnly: true);
+        Assert.True(remote.Complete);
+        Assert.True(remote.RemoteOnly);
+        Assert.Equal(job.Id, Assert.Single(remote.Jobs).Id);
+        Assert.True(PoolParser.Combine([new PoolPage([], new(1, 25, 0, 0))], null, remoteOnly: true).Complete);
+        Assert.Equal("missing_verification_page", PoolParser.Combine([single], null).IncompleteReason);
+        Assert.Equal("duplicate_ids_or_total_mismatch",
+            PoolParser.Combine([single with { Meta = new(1, 25, 1, 2), Jobs = [job, job] }], null, remoteOnly: true).IncompleteReason);
+        Assert.Equal("duplicate_ids_or_total_mismatch",
+            PoolParser.Combine([single with { Jobs = [] }], null, remoteOnly: true).IncompleteReason);
+        Assert.Equal("remote_filter_returned_nonremote_job",
+            PoolParser.Combine([single with { Jobs = [job with { WorkModes = WorkModes.Hybrid }] }], null, remoteOnly: true).IncompleteReason);
     }
 
     [Fact]

@@ -1,0 +1,18 @@
+services:
+  monitor:
+    environment:
+      Monitor__Accounts__0__Id: primary
+      Monitor__Accounts__0__Name: Primary
+      Monitor__Accounts__1__Id: secondary
+      Monitor__Accounts__1__Name: Secondary
+      Monitor__Accounts__1__UsernameFile: /run/secrets/instaffo_secondary_username
+      Monitor__Accounts__1__PasswordFile: /run/secrets/instaffo_secondary_password
+    secrets:
+      - instaffo_secondary_username
+      - instaffo_secondary_password
+
+secrets:
+  instaffo_secondary_username:
+    file: ./secrets/instaffo_secondary_username.txt
+  instaffo_secondary_password:
+    file: ./secrets/instaffo_secondary_password.txt

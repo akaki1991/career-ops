@@ -82,14 +82,28 @@ public sealed class DiscordTests
         Assert.True(length <= 6000, $"Embed has {length} characters");
     }
 
-    [Fact]
-    public void Source_salary_visibility_label_is_preserved()
+    [Theory]
+    [InlineData(NotificationKind.New, true, "123k €", "123k € / 🔴 not public")]
+    [InlineData(NotificationKind.Changed, true, "123k €", "123k € / 🔴 not public")]
+    [InlineData(NotificationKind.Reappeared, true, "123k €", "123k € / 🔴 not public")]
+    [InlineData(NotificationKind.ClaimSaved, true, "123k €", "123k € / 🔴 not public")]
+    [InlineData(NotificationKind.New, false, "123k €", "123k €")]
+    [InlineData(NotificationKind.ClaimSaved, false, "123k €", "123k €")]
+    [InlineData(NotificationKind.New, true, null, "🔴 not public")]
+    public void Alerts_show_salary_amounts_and_mark_nonpublic_salary(
+        NotificationKind kind, bool isPrivate, string? amount, string expected)
     {
-        var job = Item().Job with { Salary = "123k €", SalaryPrivate = true };
-        using var json = JsonDocument.Parse(JsonSerializer.Serialize(DiscordEmbed.Create(Item(job))));
-        var salary = json.RootElement.GetProperty("embeds")[0].GetProperty("fields")[1];
-        Assert.Contains("marked private by source", salary.GetProperty("name").GetString());
-        Assert.Equal("123k €", salary.GetProperty("value").GetString());
+        var job = Item().Job with { Salary = amount, SalaryPrivate = isPrivate };
+        var notification = Item(job) with
+        {
+            Kind = kind,
+            Claim = new("claim-id", "https://app.instaffo.com/l/test", DateTimeOffset.UtcNow, "manual")
+        };
+        var payload = JsonSerializer.Serialize(DiscordEmbed.Create(notification));
+        using var json = JsonDocument.Parse(payload);
+        var fields = json.RootElement.GetProperty("embeds")[0].GetProperty("fields");
+        var salary = Assert.Single(fields.EnumerateArray(), field => field.GetProperty("name").GetString() == "Salary");
+        Assert.Equal(expected, salary.GetProperty("value").GetString());
     }
 
     [Fact]

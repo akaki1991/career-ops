@@ -1,0 +1,22 @@
+.page-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.notice progress {
+    width: min(100%, 26rem);
+    accent-color: var(--green);
+}
+
+@media (max-width: 700px) {
+    .intro:has(.page-actions) {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .page-actions {
+        justify-content: flex-start;
+    }
+}

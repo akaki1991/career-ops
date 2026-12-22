@@ -1,0 +1,117 @@
+@page "/claimed-jobs"
+@model ClaimedJobsModel
+@{
+    Layout = null;
+}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>My Claimed Jobs · Instaffo Monitor</title>
+    <link rel="stylesheet" href="/claims.css" />
+    <link rel="stylesheet" href="/exports.css" />
+    <script src="/claims.js" defer></script>
+</head>
+<body>
+<div class="shell">
+    <header class="topbar"><a class="brand" href="/claimed-jobs"><span class="brand-mark" aria-hidden="true">↗</span> Instaffo Monitor</a><span class="private-label">LOCAL WORKSPACE</span></header>
+    <main>
+        <section class="intro">
+            <div><p class="eyebrow">YOUR RECRUITING LIBRARY</p><h1>My Claimed Jobs</h1><p class="subtitle">Your affiliate links, saved for the long run.</p></div>
+            <div class="page-actions">
+                <a class="button secondary" href="@Model.Link(Model.Status, Model.History.Page)">Refresh</a>
+                <form method="post" asp-page="/PoolExports" asp-page-handler="Start">
+                    <input type="hidden" name="account" value="@Model.ExportAccount" />
+                    <button class="button primary" type="submit">Export pool to Excel</button>
+                </form>
+                <a class="button secondary" asp-page="/PoolExports" asp-route-account="@Model.ExportAccount">Export status</a>
+            </div>
+        </section>
+        <section class="overview" aria-label="Claim summary">
+            <div class="stat"><span>Saved jobs</span><strong>@Model.History.AllCount</strong><small>Current and past assignments</small></div>
+            <div class="stat"><span>Active slots</span><strong>@(Model.Sync.AssignmentCount?.ToString() ?? "—")<em> / @Model.SlotCapacity</em></strong><small>Includes your manual claims</small></div>
+            <div class="stat"><span>Automatic claiming</span><strong class="mode-value">@(Model.AutomaticClaiming ? Model.ClaimingPaused ? "Paused" : "Enabled" : "Off")</strong><small>English first · Sales next · Remote → Hybrid → On-site · Replacement @(Model.AutomaticReplacement ? "on" : "off")</small></div>
+        </section>
+        <div class="sync-line"><span class="sync-dot @(Model.Stale ? "stale" : "")" aria-hidden="true"></span>
+            @if (Model.Sync.LastSuccess is { } last) { <span>Assignments last synced <time datetime="@last.ToString("O")" data-local-time>@last.ToString("u")</time></span> }
+            else { <span>Waiting for the first successful assignment sync</span> }
+        </div>
+        @if (Model.Stale) { <aside class="notice" role="status">Assignment information may be out of date. Your saved jobs and links are retained while the app reconnects.</aside> }
+        @if (Model.Sync.Unresolved.Count > 0)
+        {
+            <aside class="notice warning" role="status"><strong>Automatic claiming is paused.</strong> A submission needs confirmation. The app is checking your assignments before it attempts another claim.
+                @foreach (var attempt in Model.Sync.Unresolved) { <p>Reference: <code>@attempt.AttemptId</code> · @attempt.Job.Title</p> }
+            </aside>
+        }
+        @if (Model.Replacement is { } replacement)
+        {
+            <aside class="notice warning" role="status"><strong>A replacement is pending.</strong> @Model.ReplacementStep
+                <p>Replacement reference <code>@replacement.Id</code></p>
+            </aside>
+        }
+        @if (Model.Sync.PendingLinks > 0) { <aside class="notice">@Model.Sync.PendingLinks saved assignment(s) are waiting for a verified affiliate link from Instaffo.</aside> }
+        <section class="library" aria-label="Saved claim history">
+            <form method="get" action="/claimed-jobs" class="search-form">
+                <input type="hidden" name="status" value="@Model.Status" />
+                <input type="hidden" name="q" value="@Model.Search" />
+                <label for="account-filter">Account</label>
+                <div class="search-controls"><select id="account-filter" name="account">
+                    <option value="all" selected="@(Model.Account == "all")">All accounts</option>
+                    @foreach (var account in Model.Accounts) {
+                        <option value="@account.Settings.AccountId" selected="@(Model.Account == account.Settings.AccountId)">@account.Settings.AccountName</option>
+                    }
+                </select><button type="submit" class="button secondary">Apply</button></div>
+            </form>
+            @foreach (var account in Model.Accounts) {
+                var sync = account.Claims.SyncState();
+                <p class="sync-line">@account.Settings.AccountName · @(sync.AssignmentCount?.ToString() ?? "—") / 5 slots · @(sync.LastError is not null || sync.LastSuccess is null ? "Sync pending" : "Synced")</p>
+            }
+            <nav class="tabs" aria-label="Filter saved jobs">
+                <a href="@Model.Link("all")" class="tab @(Model.Status == "all" ? "selected" : "")" aria-current="@(Model.Status == "all" ? "page" : null)">All saved jobs <span>@Model.History.AllCount</span></a>
+                <a href="@Model.Link("active")" class="tab @(Model.Status == "active" ? "selected" : "")" aria-current="@(Model.Status == "active" ? "page" : null)">Currently claimed <span>@Model.History.ActiveCount</span></a>
+                <a href="@Model.Link("inactive")" class="tab @(Model.Status == "inactive" ? "selected" : "")" aria-current="@(Model.Status == "inactive" ? "page" : null)">No longer claimed <span>@Model.History.InactiveCount</span></a>
+            </nav>
+            <form method="get" action="/claimed-jobs" class="search-form" role="search">
+                <input type="hidden" name="status" value="@Model.Status" />
+                <input type="hidden" name="account" value="@Model.Account" />
+                <label for="job-search">Search by job title or company</label>
+                <div class="search-controls"><input id="job-search" name="q" type="search" value="@Model.Search" maxlength="256" placeholder="Find a title or company…" /><button type="submit" class="button primary">Search</button></div>
+            </form>
+            <div class="results-heading"><h2>@Model.Label</h2><span>@Model.History.Total result@(Model.History.Total == 1 ? "" : "s")</span></div>
+            @if (Model.History.Jobs.Count == 0)
+            {
+                <div class="empty"><span class="empty-icon" aria-hidden="true">↗</span><h3>@(string.IsNullOrWhiteSpace(Model.Search) ? "Your saved links will live here" : "No matching jobs")</h3><p>@(string.IsNullOrWhiteSpace(Model.Search) ? "Assignments are saved when the app confirms them on Instaffo. Past claims stay in your library." : "Try another job title or company, or choose a different filter.")</p></div>
+            }
+            @foreach (var item in Model.History.Jobs)
+            {
+                <article class="job-card" data-claim-id="@item.ClaimId">
+                    <div class="job-heading"><div><p class="company">@item.Job.Company</p><h3>@item.Job.Title</h3></div><span class="badge @(item.Active ? "active" : "inactive")">@(item.Active ? "Currently claimed" : "No longer claimed")</span></div>
+                    <div class="job-meta">
+                        <span>@Model.AccountName(item.AccountId)</span>
+                        <span>Claimed <time datetime="@item.ClaimedAt.ToString("O")" data-local-time>@item.ClaimedAt.ToString("u")</time></span>
+                        @if (!string.IsNullOrWhiteSpace(item.Job.Location)) { <span>@item.Job.Location</span> }
+                        @if (!string.IsNullOrWhiteSpace(item.Job.WorkArrangement)) { <span>@item.Job.WorkArrangement</span> }
+                    </div>
+                    @if (item.AffiliateUrl is { } url && ClaimPolicy.ValidAffiliateUrl(url))
+                    {
+                        <div class="link-row"><div class="link-value"><label for="url-@item.ClaimId">AFFILIATE URL</label><input id="url-@item.ClaimId" class="affiliate-url" aria-label="Affiliate URL for @item.Job.Title" value="@url" readonly /></div><div class="link-actions"><button type="button" class="button primary copy-link" data-copy-link="@url">Copy link</button><a href="@url" target="_blank" rel="noopener noreferrer" class="button secondary">Open link <span aria-hidden="true">↗</span></a></div></div>
+                    }
+                    else { <p class="link-pending">Link pending · Waiting for the exact affiliate URL from Instaffo.</p> }
+                </article>
+            }
+            @if (Model.History.Total > Model.History.PageSize)
+            {
+                <nav class="pagination" aria-label="Results pages">
+                    @if (Model.History.Page > 1) { <a class="button secondary" href="@Model.Link(Model.Status, Model.History.Page - 1)">Previous</a> }
+                    <span>Page @Model.History.Page of @((Model.History.Total + Model.History.PageSize - 1) / Model.History.PageSize)</span>
+                    @if (Model.History.Page * Model.History.PageSize < Model.History.Total) { <a class="button secondary" href="@Model.Link(Model.Status, Model.History.Page + 1)">Next</a> }
+                </nav>
+            }
+        </section>
+        <footer>Saved links stay here when assignments leave Instaffo. Link availability is controlled by Instaffo.</footer>
+        <p id="copy-status" role="status" aria-live="polite" class="copy-status"></p>
+    </main>
+</div>
+</body>
+</html>

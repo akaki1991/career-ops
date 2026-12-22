@@ -7,8 +7,10 @@ TestResults/
 secrets/
 state/
 data/
+exports/
 *.db*
 *.sqlite*
+*.keys/
 *storage-state*.json
 auth.json
 compose.override.yaml

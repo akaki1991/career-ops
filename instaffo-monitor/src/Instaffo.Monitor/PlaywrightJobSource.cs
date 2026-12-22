@@ -5,7 +5,8 @@ using Microsoft.Playwright;
 namespace Instaffo.Monitor;
 
 /// <summary>Uses the same read-only pool endpoint observed in Instaffo's authenticated web UI.</summary>
-public sealed class PlaywrightJobSource(Settings settings, ILogger<PlaywrightJobSource> logger) : IJobSource
+public sealed partial class PlaywrightJobSource(Settings settings, ILogger<PlaywrightJobSource> logger,
+    InstaffoPollingState? polling = null, RateLimitRecorder? rateLimits = null) : IJobSource, IClaimClient
 {
     private IPlaywright? playwright;
     private IBrowser? browser;
@@ -13,6 +14,7 @@ public sealed class PlaywrightJobSource(Settings settings, ILogger<PlaywrightJob
     private IPage? page;
     private bool disposed;
     private static readonly Regex PoolName = new(@"^Pool(?:\s|$)", RegexOptions.Compiled);
+    private static readonly TimeSpan DefaultRateLimitDelay = TimeSpan.FromMinutes(1);
 
     private async Task OpenAsync(bool headless, CancellationToken ct)
     {
@@ -31,13 +33,22 @@ public sealed class PlaywrightJobSource(Settings settings, ILogger<PlaywrightJob
         context.SetDefaultTimeout(15000);
         context.SetDefaultNavigationTimeout(30000);
         page = await context.NewPageAsync().WaitAsync(ct);
+        page.Response += (_, response) =>
+        {
+            if (response.Status != 429 || !Uri.TryCreate(response.Url, UriKind.Absolute, out var url)
+                || url.Host != "app.instaffo.com") return;
+            try { CheckRequestStatus(response.Status, response.Headers, "browser_session"); }
+            catch (SourceException) { } // The next authenticated request observes the shared pause.
+        };
     }
 
     private async Task AuthenticateAsync(CancellationToken ct)
     {
         var p = page!;
+        polling?.Check();
         var response = await p.GotoAsync(settings.PoolUrl, new() { WaitUntil = WaitUntilState.DOMContentLoaded }).WaitAsync(ct);
-        CheckStatus(response?.Status ?? 0, response?.Headers);
+        // The page response event already records the navigation's HTTP 429.
+        CheckRequestStatus(response?.Status ?? 0, response?.Headers, operation: null);
         var pool = p.GetByRole(AriaRole.Radio, new() { NameRegex = PoolName });
         var password = p.Locator("input[type=password]:visible");
         await pool.Or(password).First.WaitForAsync(new() { State = WaitForSelectorState.Visible }).WaitAsync(ct);
@@ -48,15 +59,40 @@ public sealed class PlaywrightJobSource(Settings settings, ILogger<PlaywrightJob
         await p.Locator("input[type=email]:visible, input[name=email]:visible, input[autocomplete=username]:visible")
             .First.FillAsync(settings.Username).WaitAsync(ct);
         await password.FillAsync(settings.Password).WaitAsync(ct);
+        polling?.Check();
         await password.PressAsync("Enter").WaitAsync(ct);
         try { await pool.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 30000 }).WaitAsync(ct); }
         catch (TimeoutException) { throw new SourceException("login_failed_or_mfa_required", TimeSpan.FromMinutes(5)); }
         logger.LogInformation("Authenticated with Instaffo");
     }
 
-    public async Task<Snapshot> CheckAsync(CancellationToken cancellationToken)
+    public Task<Snapshot> CheckAsync(CancellationToken cancellationToken) => CheckPoolAsync(false, cancellationToken);
+
+    public Task<Snapshot> CheckRemoteAsync(CancellationToken cancellationToken) => CheckPoolAsync(true, cancellationToken);
+
+    private Task<Snapshot> CheckPoolAsync(bool remoteOnly, CancellationToken cancellationToken)
+        => InSessionAsync(async () =>
+        {
+            var first = await FetchPageAsync(1, remoteOnly, cancellationToken);
+            if (first.Meta.TotalPages > settings.MaxPages) throw new SourceException("page_limit_exceeded");
+            if (remoteOnly && first.Meta.TotalPages <= 1)
+                return PoolParser.Combine([first], verification: null, remoteOnly: true);
+
+            var pages = new List<PoolPage> { first };
+            for (var number = 2; number <= first.Meta.TotalPages; number++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                pages.Add(await FetchPageAsync(number, remoteOnly, cancellationToken));
+            }
+            var verification = await FetchPageAsync(1, remoteOnly, cancellationToken);
+            return PoolParser.Combine(pages, verification, remoteOnly);
+        }, cancellationToken);
+
+    private async Task<T> InSessionAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
+        polling?.Check();
+        var sessionReady = context is not null;
         try
         {
             if (context is null)
@@ -65,20 +101,16 @@ public sealed class PlaywrightJobSource(Settings settings, ILogger<PlaywrightJob
                 var newContext = context!;
                 using var authRegistration = cancellationToken.Register(() => _ = CloseQuietlyAsync(newContext));
                 await AuthenticateAsync(cancellationToken);
+                sessionReady = true;
             }
             var activeContext = context!;
             using var registration = cancellationToken.Register(() => _ = CloseQuietlyAsync(activeContext));
-            var first = await FetchPageAsync(1, cancellationToken);
-            var pages = new List<PoolPage> { first };
-            if (first.Meta.TotalPages > settings.MaxPages) throw new SourceException("page_limit_exceeded");
-            for (var number = 2; number <= first.Meta.TotalPages; number++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                pages.Add(await FetchPageAsync(number, cancellationToken));
-            }
-            // Pagination isn't atomic on the server. Reject detectable shifts during traversal.
-            var verification = await FetchPageAsync(1, cancellationToken);
-            return PoolParser.Combine(pages, verification);
+            return await action();
+        }
+        catch (SourceException error) when (sessionReady && !cancellationToken.IsCancellationRequested
+            && InstaffoPollingState.BlockedBeforeSubmission(error))
+        {
+            throw;
         }
         catch
         {
@@ -91,33 +123,55 @@ public sealed class PlaywrightJobSource(Settings settings, ILogger<PlaywrightJob
         }
     }
 
-    private async Task<PoolPage> FetchPageAsync(int number, CancellationToken ct)
+    private async Task<PoolPage> FetchPageAsync(int number, bool remoteOnly, CancellationToken ct)
     {
         // APIRequest shares the browser's authentication cookies. No tokens are extracted or logged.
-        var response = await context!.APIRequest.GetAsync($"https://app.instaffo.com/flexsourcer/api/v1/job_pool?page={number}",
+        polling?.Check();
+        var filter = remoteOnly ? "&work_mode=remote" : "";
+        var response = await context!.APIRequest.GetAsync($"https://app.instaffo.com/flexsourcer/api/v1/job_pool?page={number}{filter}",
             new() { MaxRedirects = 0, Timeout = 15000, FailOnStatusCode = false }).WaitAsync(ct);
         try
         {
-            CheckStatus(response.Status, response.Headers);
+            CheckRequestStatus(response.Status, response.Headers, remoteOnly ? "remote_pool" : "full_pool");
             try { return PoolParser.Parse(await response.TextAsync().WaitAsync(ct)); }
             catch (System.Text.Json.JsonException) { throw new SourceException("invalid_pool_json_or_schema"); }
         }
         finally { await response.DisposeAsync(); }
     }
 
+    internal void CheckRequestStatus(int status, IReadOnlyDictionary<string, string>? headers, string? operation)
+    {
+        if (status != 429)
+        {
+            CheckStatus(status);
+            return;
+        }
+
+        var observedAt = DateTimeOffset.UtcNow;
+        var serverDelay = ReadRetryAfter(headers, observedAt);
+        var delay = serverDelay ?? DefaultRateLimitDelay;
+        polling?.Pause(delay);
+        if (operation is not null)
+            rateLimits?.Record(observedAt, "instaffo", operation, delay > TimeSpan.Zero ? delay : TimeSpan.FromSeconds(1),
+                !serverDelay.HasValue, headers);
+        throw new SourceException("source_rate_limited", delay);
+    }
+
     public static void CheckStatus(int status, IReadOnlyDictionary<string, string>? headers = null)
     {
         if (status == 429)
-        {
-            var retry = headers?.FirstOrDefault(h => h.Key.Equals("retry-after", StringComparison.OrdinalIgnoreCase)).Value;
-            var delay = double.TryParse(retry, NumberStyles.Any, CultureInfo.InvariantCulture, out var seconds)
-                && double.IsFinite(seconds) && seconds > 0 ? TimeSpan.FromSeconds(Math.Min(seconds, 86400))
-                : DateTimeOffset.TryParse(retry, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)
-                    ? date - DateTimeOffset.UtcNow : TimeSpan.FromMinutes(1);
-            throw new SourceException("source_rate_limited", delay);
-        }
+            throw new SourceException("source_rate_limited", ReadRetryAfter(headers, DateTimeOffset.UtcNow) ?? DefaultRateLimitDelay);
         if (status is 401 or 403 || status is >= 300 and < 400) throw new SourceException("session_expired_or_access_denied");
         if (status < 200 || status >= 400) throw new SourceException($"source_http_{status}");
+    }
+
+    private static TimeSpan? ReadRetryAfter(IReadOnlyDictionary<string, string>? headers, DateTimeOffset observedAt)
+    {
+        var retry = headers?.FirstOrDefault(h => h.Key.Equals("retry-after", StringComparison.OrdinalIgnoreCase)).Value;
+        return double.TryParse(retry, NumberStyles.Any, CultureInfo.InvariantCulture, out var seconds)
+            && double.IsFinite(seconds) && seconds > 0 ? TimeSpan.FromSeconds(Math.Min(seconds, 86400))
+            : DateTimeOffset.TryParse(retry, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)
+                ? date - observedAt : null;
     }
 
     public async Task SaveInteractiveSessionAsync()

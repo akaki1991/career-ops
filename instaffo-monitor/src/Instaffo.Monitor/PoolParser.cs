@@ -29,7 +29,10 @@ public static class PoolParser
         return new(payload.Jobs.Select(ParseJob).ToArray(), meta);
     }
 
-    public static Snapshot Combine(IReadOnlyList<PoolPage> pages, PoolPage verification)
+    public static Job ParseJobJson(JsonElement json) => ParseJob(
+        JsonSerializer.Deserialize<ApiJob>(json.GetRawText(), Options) ?? throw new JsonException());
+
+    public static Snapshot Combine(IReadOnlyList<PoolPage> pages, PoolPage? verification, bool remoteOnly = false)
     {
         if (pages.Count == 0) return new([], false, "no_pages");
         var first = pages[0];
@@ -38,14 +41,21 @@ public static class PoolParser
         {
             if (pages[i].Meta != first.Meta with { Page = i + 1 }) return new([], false, "pagination_changed");
         }
-        if (verification.Meta != first.Meta || !verification.Jobs.Select(j => (j.Id, Hash: j.Fingerprint()))
-            .SequenceEqual(first.Jobs.Select(j => (j.Id, Hash: j.Fingerprint()))))
+        if (verification is null && (!remoteOnly || first.Meta.TotalPages > 1))
+            return new([], false, "missing_verification_page");
+        if (verification is not null && (verification.Meta != first.Meta || !verification.Jobs.Select(ScanSignature)
+            .SequenceEqual(first.Jobs.Select(ScanSignature))))
             return new([], false, "pool_changed_during_scan");
         var jobs = pages.SelectMany(p => p.Jobs).ToArray();
         if (jobs.Length != first.Meta.TotalResults || jobs.Select(j => j.Id).Distinct(StringComparer.Ordinal).Count() != jobs.Length)
             return new([], false, "duplicate_ids_or_total_mismatch");
-        return new(jobs, true);
+        if (remoteOnly && jobs.Any(job => !job.WorkModes.HasFlag(WorkModes.Remote)))
+            return new([], false, "remote_filter_returned_nonremote_job");
+        return new(jobs, true, RemoteOnly: remoteOnly);
     }
+
+    private static (string Id, string Fingerprint, (int Language, int SalesPreference, int Arrangement, int Location, int Category)? Priority)
+        ScanSignature(Job job) => (job.Id, job.Fingerprint(), ClaimPolicy.Priority(job));
 
     private static Job ParseJob(ApiJob job)
     {
@@ -66,7 +76,15 @@ public static class PoolParser
             Join(job.Languages.Select(l => string.IsNullOrWhiteSpace(l.Title) ? throw new SourceException("invalid_language")
                 : string.Join(" ", new[] { l.Title, l.Rating }.Where(s => !string.IsNullOrWhiteSpace(s))) + (l.MustHave is true ? " (required)" : ""))),
             job.DescriptionSnippet, Join(job.Requirements.Select(r => r.Content ?? throw new SourceException("invalid_requirement"))),
-            job.ShowSalary is false).Normalize();
+            job.ShowSalary is false)
+        {
+            SourceLocations = job.Locations.Select(l => new JobLocation(l.City, l.CountryCode, l.Country)).ToArray(),
+            SourceRemoteType = job.RemoteType,
+            SourceLanguages = job.Languages.Select(l => new JobLanguage(l.Title!, l.MustHave)).ToArray(),
+            SourceCategories = job.Categories ?? [],
+            WorkModes = (job.Remote ? WorkModes.Remote : WorkModes.None)
+                | (job.Hybrid ? WorkModes.Hybrid : WorkModes.None) | (job.Onsite ? WorkModes.OnSite : WorkModes.None)
+        }.Normalize();
     }
 
     private static string WithType(string label, string? type) => string.IsNullOrWhiteSpace(type) ? label : $"{label} ({type.Replace('_', ' ')})";
@@ -90,9 +108,10 @@ public static class PoolParser
         string Uuid, string Name, string Slug, bool Remote, bool Onsite, bool Hybrid,
         string? RemoteType, string? HybridType, bool? ShowSalary, decimal? SalaryMin, decimal? SalaryMax,
         string? Currency, List<string>? Seniorities, string? DescriptionSnippet, Company? Company,
-        List<Location>? Locations, List<Language>? Languages, List<Skill>? AllSkills, List<Requirement>? Requirements);
+        List<Location>? Locations, List<Language>? Languages, List<Skill>? AllSkills, List<Requirement>? Requirements,
+        List<string>? Categories = null);
     private sealed record Company(string? Name);
-    private sealed record Location(string? FullName = null, string? Name = null, string? City = null, string? Country = null);
+    private sealed record Location(string? FullName = null, string? Name = null, string? City = null, string? Country = null, string? CountryCode = null);
     private sealed record Language(string? Title, string? Rating, bool? MustHave);
     private sealed record Skill(string? Name, decimal? Duration);
     private sealed record Requirement(string? Content);

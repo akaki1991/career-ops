@@ -1,0 +1,60 @@
+@page "/pool-exports"
+@model PoolExportsModel
+@{
+    Layout = null;
+    var export = Model.Export;
+}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    @if (export?.Active == true)
+    {
+        <meta http-equiv="refresh" content="4" />
+    }
+    <title>Pool export · Instaffo Monitor</title>
+    <link rel="stylesheet" href="/claims.css" />
+    <link rel="stylesheet" href="/exports.css" />
+</head>
+<body>
+<div class="shell">
+    <header class="topbar"><a class="brand" asp-page="/ClaimedJobs"><span class="brand-mark" aria-hidden="true">↗</span> Instaffo Monitor</a></header>
+    <main>
+        <section class="intro">
+            <h1>Pool export</h1>
+            <p>@Model.AccountName</p>
+            <a class="button secondary" asp-page="/ClaimedJobs" asp-route-account="@Model.Account">My Claimed Jobs</a>
+        </section>
+        @if (export?.Active == true)
+        {
+            <section class="notice" role="status">
+                <strong>@export.Processed / @export.Total descriptions processed</strong>
+                <p><progress value="@export.Processed" max="@Math.Max(export.Total, 1)" aria-label="Descriptions processed"></progress></p>
+                <p>You can close this page while the export runs.</p>
+            </section>
+        }
+        else if (export?.Status == "completed")
+        {
+            <section class="notice" role="status">
+                <strong>Excel file ready</strong>
+                <p>@export.Total vacancies · @export.FullDescriptions full descriptions · @(export.Total - export.FullDescriptions) with saved snippets only</p>
+                <p>Saved in <code>exports/@export.FileName</code></p>
+            </section>
+            <a class="button primary" asp-page-handler="Download" asp-route-id="@export.Id" asp-route-account="@Model.Account">Download Excel</a>
+        }
+        else if (export?.Status == "failed")
+        {
+            <p class="notice warning" role="status">The export failed. Check the monitor logs and try again.</p>
+        }
+        @if (export?.Active != true)
+        {
+            <form class="search-form" method="post" asp-page-handler="Start">
+                <input type="hidden" name="account" value="@Model.Account" />
+                <button class="button secondary" type="submit">Export pool to Excel</button>
+            </form>
+        }
+    </main>
+</div>
+</body>
+</html>

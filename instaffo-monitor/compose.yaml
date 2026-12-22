@@ -12,13 +12,22 @@ services:
       Monitor__Password: ${INSTAFFO_PASSWORD:-}
       Monitor__StorageStatePath: ${INSTAFFO_STORAGE_STATE_PATH:-}
       Monitor__PollSeconds: ${POLL_SECONDS:-20}
+      Monitor__RemotePollSeconds: ${REMOTE_POLL_SECONDS:-2}
+      Monitor__RemoteNightPollSeconds: ${REMOTE_NIGHT_POLL_SECONDS:-4}
       Monitor__DatabasePath: ${DATABASE_PATH:-/data/jobs.db}
+      Monitor__ExportDirectory: /exports
       Monitor__CheckTimeoutSeconds: ${CHECK_TIMEOUT_SECONDS:-180}
       Monitor__MaxPages: ${MAX_PAGES:-100}
       Monitor__DryRun: ${DRY_RUN:-false}
+      Monitor__AutoClaimEnabled: ${AUTO_CLAIM_ENABLED:-false}
+      Monitor__AutoReplaceEnabled: ${AUTO_REPLACE_ENABLED:-false}
+      Monitor__ListenUrl: http://0.0.0.0:8080
+    ports:
+      - "127.0.0.1:${UI_PORT:-8080}:8080"
     volumes:
       - monitor-data:/data
       - ./state:/state:ro
+      - ./exports:/exports
     logging:
       driver: json-file
       options:

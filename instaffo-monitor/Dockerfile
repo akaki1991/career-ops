@@ -15,8 +15,20 @@ FROM mcr.microsoft.com/playwright/dotnet:v1.64.1-noble AS runtime
 WORKDIR /app
 ENV DOTNET_ENVIRONMENT=Production \
     Monitor__DatabasePath=/data/jobs.db \
-    Monitor__PollSeconds=20
+    Monitor__PollSeconds=20 \
+    Monitor__AutoClaimEnabled=false \
+    Monitor__AutoReplaceEnabled=false
 RUN mkdir -p /data /state && chown -R pwuser:pwuser /data /state /app
 COPY --from=build --chown=pwuser:pwuser /publish/ ./
 USER pwuser
+EXPOSE 8080
 ENTRYPOINT ["dotnet", "Instaffo.Monitor.dll"]
+
+FROM runtime AS browser-tests
+USER root
+COPY --from=build --chown=pwuser:pwuser /source/tests/Instaffo.Monitor.Tests/bin/Release/net10.0/ /tests/
+USER pwuser
+ENV RUN_BROWSER_TESTS=true CLAIMS_SCREENSHOT_PATH=/tmp/claims-acceptance.png
+RUN dotnet vstest /tests/Instaffo.Monitor.Tests.dll
+
+FROM runtime AS final

@@ -1,4 +1,5 @@
 using Instaffo.Monitor;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -68,7 +69,7 @@ public sealed class StoreTests : IDisposable
         var before = store.Find(Job.Id);
         Assert.Equal(0, store.Apply(new([], false, "network_failure"), Now.AddMinutes(1)));
         Assert.Equal(0, store.Apply(new([Job with { Company = "" }], false), Now.AddMinutes(2)));
-        Assert.Equal(before, store.Find(Job.Id));
+        Assert.Equal(JsonSerializer.Serialize(before), JsonSerializer.Serialize(store.Find(Job.Id)));
         Assert.Single(store.Due(Now));
     }
 
